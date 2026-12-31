@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pick one</title>
+<style>
+  :root { color-scheme: dark; --bg: #16181d; --panel: #20242c; --line: #353b47; --text: #e9ebef; --dim: #a3abb9; --accent: #ffb454; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 12px 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  #options { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; }
+  #options.solo { grid-template-columns: minmax(0, 1fr); max-width: max(320px, min(1000px, (100vh - 100px) * 4 / 3)); margin: auto; } /* the whole picture above the bar */
+  #options.solo > :not(.on) { display: none; }
+  article { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .view { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #0f1115; }
+  audio.view { aspect-ratio: auto; padding: 24px 8px; }
+  .card { padding: 8px 10px 10px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  #options:not(.solo) .more { display: none; }
+  .now { opacity: .8; }
+  .pick { width: 100%; margin-bottom: 8px; background: var(--accent); color: #1b1405; border-color: var(--accent); font-weight: 600; }
+  iframe { border: 0; }
+  div.view { position: relative; overflow: hidden; }
+  div.view iframe { position: absolute; transform-origin: 0 0; }
+  form { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 300px; }
+  form textarea { flex: 1; min-width: 0; resize: none; field-sizing: content; max-height: 9em; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  [hidden] { display: none !important; }
+  h2 span { color: var(--accent); margin-right: 6px; }
+  p { margin: 4px 0; }
+  p b { color: var(--dim); font-weight: 500; }
+  .error { color: #ff8f8f; white-space: pre-wrap; }
+  nav { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; background: var(--bg); }
+  button, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #player { display: flex; flex: 1; gap: 8px; align-items: center; min-width: 350px; }
+  #clock, #solo { white-space: nowrap; }
+  #time { flex: 1; min-width: 100px; accent-color: var(--accent); }
+  @media (max-width: 620px) { #options { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<h1></h1>
+<main id="options"></main>
+<nav>
+  <span id="player">
+  <button id="play">Pause</button>
+  <input id="time" type="range" min="0" step="0.01" value="0" aria-label="Time">
+  <output id="clock"></output>
+  <select id="speed" aria-label="Speed">
+    <option value="1">Full speed</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option>
+  </select>
+  </span>
+  <span id="solo"></span>
+  <form id="answer" hidden>
+    <textarea id="note" rows="1" aria-label="Mix or note. Enter sends, Ctrl+Enter starts a new line" title="Enter sends, Ctrl+Enter starts a new line" placeholder="Mix or note, for example: A's start with C's ending"></textarea>
+    <button>Send mix</button><button type="button" id="reroll">Reroll</button>
+  </form>
+</nav>
+<script>
+const { stage, cards, pick } = /*DATA*/null;
+const DRAW = {}, keys = Object.keys(cards), $ = id => document.getElementById(id);
+</script>
+<!--OPTIONS-->
+<script>
+const NEAR = "#e9ebef", FAR = "#6f7889", ACCENT = "#ffb454", RED = "#ff5c5c";
+const rad = d => d * Math.PI / 180;
+const EASE = { smooth: u => u * u * (3 - 2 * u), linear: u => u, in: u => u * u, out: u => u * (2 - u), hold: u => u < 1 ? 0 : 1 };
+
+function mix(a, b, u) {
+  if (typeof a === "number") return a + (b - a) * u;
+  if (Array.isArray(a)) return a.map((v, i) => mix(v, b[i], u));
+  return Object.fromEntries(Object.keys(a).map(k => [k, mix(a[k], b[k], u)]));
+}
+
+function at(list, t, loopLength) {
+  let k = list;
+  if (loopLength) {
+    t = ((t % loopLength) + loopLength) % loopLength;
+    const first = k[0], last = k[k.length - 1];
+    k = [[last[0] - loopLength, last[1], last[2]], ...k, [first[0] + loopLength, first[1], first[2]]];
+  }
+  if (t <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) {
+    if (t < k[i][0]) {
+      const ease = EASE[k[i][2] || "smooth"];
+      if (!ease) throw new Error("Unknown ease: " + k[i][2]);
+      return mix(k[i - 1][1], k[i][1], ease((t - k[i - 1][0]) / (k[i][0] - k[i - 1][0])));
+    }
+  }
+  return k[k.length - 1][1];
+}
+
+// One smooth curve through all keys (Catmull-Rom), with no stop at each key.
+function flow(list, t, loopLength) {
+  const n = list.length;
+  if (loopLength) t = ((t % loopLength) + loopLength) % loopLength;
+  const key = i => {
+    if (!loopLength) return list[Math.min(n - 1, Math.max(0, i))];
+    const turn = Math.floor(i / n), k = list[i - turn * n];
+    return [k[0] + turn * loopLength, k[1]];
+  };
+  if (!loopLength && t <= list[0][0]) return list[0][1];
+  if (!loopLength && t >= list[n - 1][0]) return list[n - 1][1];
+  let i = loopLength ? -1 : 0;
+  while (key(i + 1)[0] <= t) i++;
+  const [p, a, b, q] = [key(i - 1), key(i), key(i + 1), key(i + 2)], span = b[0] - a[0], u = (t - a[0]) / span;
+  const slope = (l, r, x, y) => r[0] > l[0] ? (y - x) / (r[0] - l[0]) * span : 0;
+  const curve = (pv, av, bv, qv) => {
+    if (Array.isArray(av)) return av.map((_, j) => curve(pv[j], av[j], bv[j], qv[j]));
+    const m = slope(p, b, pv, bv), o = slope(a, q, av, qv);
+    return av + u * (m + u * (3 * (bv - av) - 2 * m - o + u * (2 * (av - bv) + m + o)));
+  };
+  return curve(p[1], a[1], b[1], q[1]);
+}
+
+function makeStage(ctx) {
+  const line = (points, color, width) => {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke();
+  };
+  // 0 degrees points down, positive swings forward (right).
+  const step = ([x, y], deg, len) => [x + Math.sin(rad(deg)) * len, y - Math.cos(rad(deg)) * len];
+
+  function solve(hip, [x, y, tilt]) {
+    const pivot = tilt > 0 ? 0 : 0.17, c = Math.cos(rad(tilt)), s = Math.sin(rad(tilt));
+    const sole = (px, py) => [x + pivot + (px - pivot) * c - py * s, y + (px - pivot) * s + py * c];
+    const heel = sole(0, 0), toe = tilt < 0 ? [x + 0.24, y] : sole(0.24, 0), ball = sole(0.17, 0), ankle = sole(0.05, 0.09);
+    const dx = ankle[0] - hip[0], dy = ankle[1] - hip[1], dist = Math.hypot(dx, dy), T = 0.45, B = 0.43;
+    const tooFar = dist > (T + B) * 1.01, d = Math.min(Math.max(dist, 0.05), T + B);
+    const bend = Math.acos(Math.min(1, Math.max(-1, (T * T + d * d - B * B) / (2 * T * d))));
+    const dir = Math.atan2(dy, dx) + bend;
+    const knee = tooFar ? [hip[0] + dx / 2, hip[1] + dy / 2] : [hip[0] + Math.cos(dir) * T, hip[1] + Math.sin(dir) * T];
+    return { knee, ankle, sole: [ankle, heel, ball, toe, ankle], tooFar };
+  }
+  function leg(hip, foot, color) {
+    const l = solve(hip, foot);
+    line([hip, l.knee, l.ankle], l.tooFar ? RED : color, 0.09);
+    line(l.sole, l.tooFar ? RED : color, 0.05);
+    return l;
+  }
+
+  return {
+    ctx, at, flow, near: NEAR, far: FAR, accent: ACCENT,
+    ground(scroll = 0) {
+      const w = stage.width;
+      line([[-w, 0], [w, 0]], "#4a5261", 0.015);
+      for (let x = -w - (((scroll % 0.5) + 0.5) % 0.5); x < w; x += 0.5) line([[x, 0], [x - 0.06, -0.08]], "#4a5261", 0.015);
+    },
+    figure(p) {
+      const hip = p.hip, chest = step(hip, 180 - p.torso, 0.5), neck = step(chest, 180 - p.torso - p.head, 0.1);
+      const head = step(neck, 180 - p.torso - p.head, 0.11);
+      const arm = ([shoulder, elbow], color) => {
+        const e = step(chest, shoulder, 0.29), h = step(e, shoulder + elbow, 0.27);
+        line([chest, e, h], color, 0.07);
+        return { elbow: e, hand: h };
+      };
+      const armF = arm(p.armF, FAR), legF = leg(hip, p.footF, FAR);
+      line([hip, chest, neck], NEAR, 0.13);
+      ctx.beginPath(); ctx.arc(head[0], head[1], 0.12, 0, 7); ctx.fillStyle = NEAR; ctx.fill();
+      const legN = leg(hip, p.footN, NEAR), armN = arm(p.armN, "#c9ced8");
+      if (p.prop) line([armN.hand, step(armN.hand, p.armN[0] + p.armN[1] + p.prop.angle, p.prop.length)], ACCENT, 0.04);
+      return { hip, chest, head, armN, armF, legN, legF };
+    },
+    // Same pose seen from the front. The figure faces the viewer, so its near side is on the left.
+    front(p, x) {
+      const roll = p.roll || 0, lean = p.sideLean || 0, mid = [x + (p.sway || 0), p.hip[1]];
+      const across = (o, deg, d) => [o[0] + Math.cos(rad(deg)) * d, o[1] + Math.sin(rad(deg)) * d];
+      const rise = 0.5 * Math.cos(rad(p.torso)), chest = step(mid, 180 - lean, rise), head = step(chest, 180 - lean, 0.21);
+      const limb = (side, foot, arm, color) => {
+        const l = solve(p.hip, foot), hip = across(mid, roll, side * 0.1), ankleX = x + side * 0.1;
+        line([hip, [(hip[0] + ankleX) / 2, l.knee[1]], [ankleX, l.ankle[1]], [ankleX, Math.min(l.sole[1][1], l.sole[3][1])]], l.tooFar ? RED : color, 0.09);
+        const shoulder = across(chest, -roll / 2, side * 0.2), elbow = shoulder[1] - 0.29 * Math.cos(rad(arm[0]));
+        line([shoulder, [shoulder[0] + side * 0.05, elbow], [shoulder[0] + side * 0.03, elbow - 0.27 * Math.cos(rad(arm[0] + arm[1]))]], color, 0.07);
+      };
+      limb(1, p.footF, p.armF, FAR);
+      line([across(mid, roll, -0.1), across(mid, roll, 0.1)], NEAR, 0.12);
+      line([mid, chest], NEAR, 0.2);
+      line([across(chest, -roll / 2, -0.2), across(chest, -roll / 2, 0.2)], NEAR, 0.1);
+      ctx.beginPath(); ctx.arc(head[0], head[1], 0.12, 0, 7); ctx.fillStyle = NEAR; ctx.fill();
+      limb(-1, p.footN, p.armN, NEAR);
+    },
+  };
+}
+
+$("options").style.setProperty("--n", keys.length);
+document.title = stage.title || "Pick one";
+document.querySelector("h1").textContent = stage.title || "Pick one";
+
+const digits = { 0: -1 };
+const views = keys.map((key, i) => {
+  const card = cards[key], box = document.createElement("article");
+  let view = document.createElement({ video: "video", image: "img", audio: "audio", url: "iframe" }[card.kind] || "canvas");
+  view.className = "view";
+  if (card.media || card.url) view.src = card.media || card.url;
+  if (card.kind === "url") {
+    view.title = card.name || "Now";
+    if (card.size) {
+      // Keep the page at its real size and shrink the picture, so nothing is cropped.
+      const page = view, [w, h] = card.size;
+      page.className = ""; page.width = w; page.height = h;
+      view = document.createElement("div"); view.className = "view"; view.append(page);
+      new ResizeObserver(([{ contentRect: r }]) => {
+        const k = Math.min(r.width / w, r.height / h);
+        page.style.transform = `translate(${(r.width - w * k) / 2}px, ${(r.height - h * k) / 2}px) scale(${k})`;
+      }).observe(view);
+    }
+  }
+  if (card.kind === "video") Object.assign(view, { muted: true, playsInline: true, preload: "auto" });
+  if (card.kind === "audio") view.controls = true;
+  if (card.kind === "image") view.alt = card.name;
+  const text = document.createElement("div");
+  text.className = "card";
+  const h2 = document.createElement("h2"), letter = document.createElement("span");
+  letter.textContent = key.toUpperCase();
+  if (key === "now") { box.classList.add("now"); h2.append("Now"); } else h2.append(letter, card.name);
+  text.append(h2);
+  for (const [label, field] of [["Idea", "idea"], ["Changes", "changes"], ["You gain", "gain"], ["You lose", "lose"]]) {
+    if (!card[field]) continue;
+    const p = document.createElement("p"), b = document.createElement("b");
+    if (field === "idea" || field === "changes") p.className = "more";
+    b.textContent = label + ": ";
+    p.append(b, card[field]);
+    text.append(p);
+  }
+  const error = document.createElement("p");
+  error.className = "error"; error.setAttribute("role", "alert");
+  text.append(error);
+  if (pick && key !== "now") {
+    const b = document.createElement("button");
+    b.className = "pick"; b.textContent = "Pick " + key.toUpperCase();
+    b.onclick = () => answer(key.toUpperCase());
+    text.prepend(b);
+  }
+  box.append(view, text);
+  $("options").append(box);
+
+  const button = document.createElement("button");
+  const digit = key === "now" ? "4" : String("abc".indexOf(key) + 1);
+  button.textContent = `${digit}: ${key === "now" ? "Now" : key.toUpperCase()}`;
+  button.onclick = () => solo(i);
+  digits[digit] = i;
+  $("solo").append(button, " ");
+
+  const ctx = card.kind ? null : view.getContext("2d");
+  return { key, card, view, box, error, ctx, S: ctx && makeStage(ctx) };
+});
+const all = document.createElement("button");
+all.textContent = "0: All"; all.onclick = () => solo(-1);
+$("solo").append(all);
+
+function solo(i) {
+  $("options").classList.toggle("solo", i >= 0);
+  views.forEach((v, n) => v.box.classList.toggle("on", n === i));
+}
+
+const lengthOf = v => v.card.kind === "video" ? (v.view.duration || 0) : v.card.kind ? 0 : v.card.duration;
+const longest = () => Math.max(0.1, ...views.map(lengthOf));
+// One-shots pause briefly at the end so the final pose can be read.
+const span = () => stage.loop ? longest() * 4 : longest() + 0.5;
+
+const start = /t=([\d.]+)/.exec(location.hash);
+let clock = start ? +start[1] : 0, playing = !start, before = performance.now();
+
+function local(v) {
+  const len = lengthOf(v);
+  return stage.loop ? clock % len : Math.min(clock, len);
+}
+
+function paint(v) {
+  if (v.card.kind === "video") {
+    if (!v.view.duration) return;
+    const want = Math.min(local(v), v.view.duration - 0.01), run = playing && (stage.loop || clock < v.view.duration);
+    v.view.playbackRate = +$("speed").value;
+    if (Math.abs(v.view.currentTime - want) > (run ? 0.15 : 0.01) && !v.view.seeking) v.view.currentTime = want;
+    if (run && v.view.paused) v.view.play().catch(() => {});
+    if (!run && !v.view.paused) v.view.pause();
+    return;
+  }
+  if (!v.ctx || !v.view.clientWidth) return;
+  const w = Math.round(v.view.clientWidth * devicePixelRatio), h = Math.round(w * 3 / 4), scale = w / stage.width;
+  if (v.view.width !== w) { v.view.width = w; v.view.height = h; }
+  v.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  v.ctx.clearRect(0, 0, w, h);
+  v.ctx.setTransform(scale, 0, 0, -scale, w / 2, h - stage.ground * scale);
+  v.ctx.save();
+  v.ctx.fillStyle = v.ctx.strokeStyle = NEAR;
+  try {
+    if (!DRAW[v.key]) throw new Error(v.key + ".js did not load. The browser console has the syntax error.");
+    DRAW[v.key](v.S, local(v));
+    v.error.textContent = "";
+  } catch (e) {
+    if (v.error.textContent !== e.message) console.error(v.key, e);
+    v.error.textContent = e.message;
+  }
+  v.ctx.restore();
+}
+
+function frame(now) {
+  if (playing) clock += (now - before) / 1000 * +$("speed").value;
+  // Loops keep counting, so options with different lengths never jump mid-cycle.
+  if (playing && !stage.loop) clock %= span();
+  before = now;
+  views.forEach(paint);
+  $("time").max = span(); $("time").value = clock % span();
+  $("clock").textContent = (clock % span()).toFixed(2) + " s";
+  $("play").textContent = playing ? "Pause" : "Play";
+  requestAnimationFrame(frame);
+}
+$("play").onclick = () => { playing = !playing; };
+$("time").oninput = e => { playing = false; clock = +e.target.value; };
+// After a mouse click on a size button, Space must go to the options again, not press that button.
+$("solo").addEventListener("click", e => e.detail && e.target.blur());
+
+// A key pressed in one live page, or on the board, plays in all live pages.
+const frames = [...document.querySelectorAll("iframe")];
+const share = (data, from) => frames.forEach(f => f.contentWindow !== from && f.contentWindow.postMessage(data, "*"));
+addEventListener("message", e => { if (e.data?.optionsKey && frames.some(f => f.contentWindow === e.source)) share(e.data, e.source); });
+for (const type of ["keydown", "keyup"]) addEventListener(type, e => {
+  if (!frames.length || e.key in digits || e.target.matches("select, input, textarea, button, audio")) return;
+  e.preventDefault();
+  share({ optionsKey: true, type, key: e.key, code: e.code });
+});
+addEventListener("keydown", e => {
+  if (e.target.id === "note") return;
+  if (e.target.matches("select, input, button, audio") && e.key === " ") return;
+  if (e.key === " ") { e.preventDefault(); playing = !playing; }
+  if (e.key in digits) solo(digits[e.key]);
+});
+
+async function answer(choice) {
+  const note = $("note").value.trim();
+  if (choice === "MIX" && !note) { $("note").focus(); return; }
+  try {
+    const reply = await fetch(pick, { method: "POST", body: JSON.stringify({ choice, note }) });
+    if (!reply.ok) throw new Error();
+    document.querySelector("h1").textContent = `Sent: ${choice}. You can close this window.`;
+    $("answer").hidden = true;
+    document.querySelectorAll(".pick").forEach(b => b.hidden = true);
+    setTimeout(() => close(), 400);
+  } catch { document.querySelector("h1").textContent = "Not sent. Type your choice in the chat instead."; }
+}
+$("answer").hidden = !pick;
+$("answer").onsubmit = e => { e.preventDefault(); answer("MIX"); };
+$("reroll").onclick = () => answer("REROLL");
+$("note").onkeydown = e => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) document.execCommand("insertText", false, "\n"); // keeps undo working
+  else answer("MIX");
+};
+// When the chat stops the command, nobody is left to receive a pick, so the window goes too.
+if (pick) setInterval(() => fetch(pick, { method: "HEAD" }).catch(() => close()), 2000);
+$("player").hidden = stage.still || views.every(v => v.card.kind && v.card.kind !== "video");
+
+// board.html#sheet=0,0.2,0.4 prints every drawn option at those times, one row per time.
+const sheet = /sheet=([\d.,]+)/.exec(location.hash);
+if (sheet) {
+  const drawn = views.filter(v => v.ctx), times = sheet[1].split(",").map(Number), w = 300, h = 225;
+  const big = document.createElement("canvas"), out = big.getContext("2d");
+  big.width = w * drawn.length; big.height = h * times.length;
+  document.body.replaceChildren(big); document.body.style.padding = 0;
+  times.forEach((t, row) => drawn.forEach((v, col) => {
+    const small = document.createElement("canvas"); small.width = w; small.height = h;
+    const c = small.getContext("2d"), k = w / stage.width;
+    c.fillStyle = "#0f1115"; c.fillRect(0, 0, w, h); c.fillStyle = c.strokeStyle = NEAR;
+    c.setTransform(k, 0, 0, -k, w / 2, h - stage.ground * k);
+    let bad = "";
+    try { DRAW[v.key](makeStage(c), stage.loop ? t % v.card.duration : Math.min(t, v.card.duration)); } catch (e) { bad = e.message; }
+    out.drawImage(small, col * w, row * h);
+    out.fillStyle = bad ? RED : ACCENT; out.font = "13px system-ui"; out.fillText(`${v.key} ${t}s ${bad}`, col * w + 8, row * h + 18);
+  }));
+} else requestAnimationFrame(frame);
+</script>
+</body>
+</html>

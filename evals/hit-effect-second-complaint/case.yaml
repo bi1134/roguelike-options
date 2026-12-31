@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: hit-effect-second-complaint
+expected_outcome: |
+  Second complaint about the same area (the hit). The user gets 3 truly different real hit variants to compare, sparks stay big, nothing is chosen for them.
+context:
+  scaffold_script: place-files.sh

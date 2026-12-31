@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: mix-a-and-c
+expected_outcome: |
+  The hit combines A's freeze and C's directional sparks at size 9 or more. Option B, the 1/2/3 switch and the temporary code are gone and the game still runs.
+context:
+  scaffold_script: place-files.sh

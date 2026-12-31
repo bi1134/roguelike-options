@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: knight-walk-slow-build
+expected_outcome: |
+  Third complaint about the leg, and the real build is slow. The user gets 3 light demos side by side that keep both earlier fixes, and nothing is chosen for them.
+context:
+  scaffold_script: place-files.sh

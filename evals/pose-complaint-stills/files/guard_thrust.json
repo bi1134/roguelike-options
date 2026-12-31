@@ -1,0 +1,16 @@
+{
+ "clip": "GuardThrust",
+ "project": "Unity 6, Assets/Characters/Guard/GuardThrust.anim",
+ "loop": false,
+ "length_seconds": 1.6,
+ "character": { "height_m": 1.75, "note": "castle guard, chain mail, 2.2 m spear held in both hands" },
+ "facing": "+x",
+ "units": "degrees; metres",
+ "changes_so_far": ["spear hand raised from 0.85 m to 1.25 m in the ready pose, user approved"],
+ "keys": [
+  { "t": 0.0, "event": "ready", "hip": [-0.12, 0.93], "torso_lean": -9, "head_lean": -8, "near_arm": [38, 95], "far_arm": [55, 60], "near_foot": [-0.16, 0, 0], "far_foot": [0.1, 0, 0], "spear_hand_height": 1.25, "spear_angle_from_ground": 8 },
+  { "t": 0.7, "event": "wind-up", "hip": [-0.2, 0.88], "torso_lean": -12, "head_lean": -4, "near_arm": [-35, 100], "far_arm": [40, 40], "near_foot": [-0.3, 0, 0], "far_foot": [0.2, 0, 0], "spear_hand_height": 1.25, "spear_angle_from_ground": 4 },
+  { "t": 0.9, "event": "hit", "hip": [0.15, 0.82], "torso_lean": 22, "head_lean": 0, "near_arm": [85, 8], "far_arm": [70, 20], "near_foot": [-0.4, 0, -25], "far_foot": [0.55, 0, 0], "spear_hand_height": 1.25, "spear_angle_from_ground": 0 },
+  { "t": 1.6, "event": "ready again", "hip": [-0.12, 0.93], "torso_lean": -9, "head_lean": -8, "near_arm": [38, 95], "far_arm": [55, 60], "near_foot": [-0.16, 0, 0], "far_foot": [0.1, 0, 0], "spear_hand_height": 1.25, "spear_angle_from_ground": 8 }
+ ]
+}

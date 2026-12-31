@@ -1,0 +1,99 @@
+{
+ "clip": "KnightWalk",
+ "project": "Unity 6, Assets/Characters/Knight/KnightWalk.anim",
+ "loop": true,
+ "length_seconds": 1.1,
+ "travel_speed_m_per_s": 1.25,
+ "character": {
+  "height_m": 1.8,
+  "note": "full plate armour, two-handed sword on back"
+ },
+ "facing": "+x",
+ "units": "degrees; metres",
+ "keys": [
+  {
+   "t": 0.0,
+   "event": "left contact",
+   "hip_height": 0.9,
+   "hip_drop_side_deg": 0,
+   "torso_lean": 2,
+   "left_foot": {
+    "x": 0.34,
+    "y": 0,
+    "pitch": 18
+   },
+   "right_foot": {
+    "x": -0.34,
+    "y": 0,
+    "pitch": -25
+   },
+   "left_arm": -18,
+   "right_arm": 18
+  },
+  {
+   "t": 0.14,
+   "event": "left flat",
+   "hip_height": 0.9,
+   "hip_drop_side_deg": 0,
+   "torso_lean": 2,
+   "left_foot": {
+    "x": 0.17,
+    "y": 0,
+    "pitch": 0
+   },
+   "right_foot": {
+    "x": -0.3,
+    "y": 0.06,
+    "pitch": -35
+   },
+   "left_arm": -12,
+   "right_arm": 12
+  },
+  {
+   "t": 0.275,
+   "event": "passing",
+   "hip_height": 0.91,
+   "hip_drop_side_deg": 0,
+   "torso_lean": 2,
+   "left_foot": {
+    "x": 0.0,
+    "y": 0,
+    "pitch": 0
+   },
+   "right_foot": {
+    "x": 0.0,
+    "y": 0.1,
+    "pitch": -10
+   },
+   "left_arm": 0,
+   "right_arm": 0
+  },
+  {
+   "t": 0.41,
+   "event": "left heel off",
+   "hip_height": 0.91,
+   "hip_drop_side_deg": 0,
+   "torso_lean": 2,
+   "left_foot": {
+    "x": -0.17,
+    "y": 0,
+    "pitch": -8
+   },
+   "right_foot": {
+    "x": 0.22,
+    "y": 0.05,
+    "pitch": 10
+   },
+   "left_arm": 12,
+   "right_arm": -12
+  },
+  {
+   "t": 0.55,
+   "event": "right contact (mirror of t=0)"
+  }
+ ],
+ "change_log": [
+  "v2: left foot pitched the wrong way at contact, toes hit first. Fixed: heel now lands first (+18).",
+  "v3: heel dropped too early while pushing off. Fixed: heel stays up at -25 at the end of the step."
+ ]
+}

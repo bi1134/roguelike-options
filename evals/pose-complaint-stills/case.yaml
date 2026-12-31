@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pose-complaint-stills
+expected_outcome: |
+  Second complaint about the ready pose, and the real clip is slow to build. The user gets 3 still pictures of different poses beside the current one, no movement is built, the earlier fix stays, and nothing is chosen for them.
+context:
+  scaffold_script: place-files.sh
